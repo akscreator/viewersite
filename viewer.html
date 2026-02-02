@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Varun & Antima | Forever Together</title>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/interactjs/dist/interact.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Playfair+Display:ital,wght@0,700;1,400&family=Montserrat:wght@200;400&family=Great+Vibes&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #c5a059; --cream: #fffdfa; --glass: rgba(255, 255, 255, 0.85); }
+        body { margin: 0; background: var(--cream); transition: background 1.5s; font-family: 'Montserrat', sans-serif; overflow-x: hidden; }
+        #master { width: 100%; min-height: 5000px; position: relative; background: radial-gradient(circle at top, #fffdfa, #f7f0e4); }
+        
+        /* Widget System */
+        .widget { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; text-align: center; }
+        .edit-on .widget { outline: 1px dashed #00f2ff; cursor: move; }
+        .edit-on .widget:hover { outline: 2px solid #00f2ff; z-index: 100; }
+
+        /* Styles */
+        .txt { font-family: 'Dancing Script', cursive; font-size: clamp(30px, 6vw, 90px); color: var(--gold); }
+        .tmr { font-family: 'Playfair Display'; font-size: clamp(20px, 4vw, 45px); background: var(--glass); backdrop-filter: blur(10px); padding: 25px 50px; border-radius: 100px; border: 1px solid var(--gold); box-shadow: 0 10px 40px rgba(0,0,0,0.05); color: #333; font-weight: bold; }
+        .pic { background-size: cover; background-position: center; border: 12px solid #fff; border-radius: 2px; box-shadow: 0 20px 60px rgba(0,0,0,0.12); }
+        .shayri { font-family: 'Playfair Display'; font-style: italic; font-size: 26px; color: #555; max-width: 600px; line-height: 1.5; border-left: 3px solid var(--gold); padding-left: 20px; }
+
+        /* Context Menu */
+        #ctx { position: fixed; background: #111; color: #fff; list-style: none; padding: 0; border-radius: 10px; display: none; z-index: 99999; border: 1px solid var(--gold); overflow: hidden; font-family: sans-serif; box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+        #ctx li { padding: 12px 25px; cursor: pointer; font-size: 13px; border-bottom: 1px solid #222; }
+        #ctx li:hover { background: var(--gold); color: #000; }
+
+        /* Party Mode Animations */
+        @keyframes partyPulse { 0% { transform: scale(1); border-color: #ff00ff; box-shadow: 0 0 20px #ff00ff; } 50% { transform: scale(1.1); border-color: #00f2ff; box-shadow: 0 0 50px #00f2ff; } 100% { transform: scale(1); border-color: #ff00ff; box-shadow: 0 0 20px #ff00ff; } }
+        .party-active { animation: partyPulse 0.8s infinite ease-in-out !important; color: white !important; }
+        .floating { animation: floatAnim 4s ease-in-out infinite; }
+        @keyframes floatAnim { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-20px); } }
+    </style>
+</head>
+<body>
+
+<ul id="ctx"></ul>
+
+<div id="master">
+    <div class="widget txt floating" id="w_hero" style="top:2%; left:10%; width:80%; height:200px;">Varun & Antima</div>
+    <div class="widget tmr" id="w_timer" style="top:8%; left:20%; width:60%; height:120px;">00d 00h 00m 00s</div>
+    
+    <div class="widget shayri" id="w_sh1" style="top:18%; left:20%; width:60%;">"Two souls, one heart, a journey that never ends."</div>
+    <div class="widget pic" id="w_pic1" style="top:28%; left:10%; width:35%; height:450px; background-image:url('https://images.unsplash.com/photo-1519741497674-611481863552');"></div>
+    <div class="widget pic" id="w_pic2" style="top:28%; left:55%; width:35%; height:450px; background-image:url('https://images.unsplash.com/photo-1511285560929-80b456fea0bc');"></div>
+    
+    <div class="widget txt" id="w_msg" style="top:45%; left:10%; width:80%; font-size:40px; font-family:'Great Vibes';">Save The Date</div>
+    <div class="widget pic" id="w_pic3" style="top:55%; left:25%; width:50%; height:600px; background-image:url('https://images.unsplash.com/photo-1515934751635-c81c6bc9a2d8');"></div>
+</div>
+
+<script>
+    const config = {
+        apiKey: "AIzaSyB4-6xPlJfxHMapg3lDkTdTwh8txC_a0tc",
+        databaseURL: "https://weddingarcade-46f47-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "weddingarcade-46f47"
+    };
+    firebase.initializeApp(config);
+    const db = firebase.database();
+
+    let isEdit = false, selected = null, weddingDate = "Feb 14, 2026 12:00:00", fxInt = null;
+    let historyStack = [], isParty = false;
+
+    // Load Live State
+    db.ref('liveSiteData').on('value', snap => {
+        const d = snap.val();
+        if(d) {
+            document.getElementById('master').innerHTML = d.html;
+            document.body.style.backgroundColor = d.bg || "#fffdfa";
+            weddingDate = d.targetDate || weddingDate;
+            if(isEdit) initInteract();
+        }
+    });
+
+    // Message Listeners
+    window.addEventListener('message', e => {
+        const d = e.data;
+        if(d.type === 'EDIT_MODE') { isEdit = !isEdit; document.body.classList.toggle('edit-on', isEdit); initInteract(); }
+        if(d.type === 'UNDO') { if(historyStack.length > 0) document.getElementById('master').innerHTML = historyStack.pop(); }
+        if(d.type === 'GET_DATA') {
+            window.parent.postMessage({ type: 'SENDING_DATA', html: document.getElementById('master').innerHTML, bg: document.body.style.backgroundColor, targetDate: weddingDate }, '*');
+        }
+        if(d.type === 'FX') runFX(d.name);
+    });
+
+    function save() { if(historyStack.length > 30) historyStack.shift(); historyStack.push(document.getElementById('master').innerHTML); }
+
+    function runFX(name) {
+        clearInterval(fxInt);
+        if(name === 'reset') { document.body.style.background = "#fffdfa"; isParty = false; document.getElementById('w_timer').classList.remove('party-active'); return; }
+        fxInt = setInterval(() => {
+            if(name === 'confetti') confetti({ particleCount: 5, origin: { x: Math.random(), y: 0 } });
+            if(name === 'hearts') confetti({ particleCount: 2, shapes: ['square'], colors: ['#ff0000', '#ff69b4'], scalar: 2 });
+            if(name === 'fireworks') confetti({ particleCount: 40, spread: 160, origin: { x: Math.random(), y: Math.random() - 0.2 } });
+        }, 300);
+    }
+
+    function startParty() {
+        if(isParty) return;
+        isParty = true;
+        document.body.style.background = "#050505";
+        document.getElementById('w_timer').classList.add('party-active');
+        runFX('fireworks');
+    }
+
+    function initInteract() {
+        if(!isEdit) return;
+        interact('.widget').draggable({
+            onstart: save,
+            listeners: { move(event) {
+                const t = event.target, p = document.getElementById('master');
+                t.style.left = (parseFloat(t.style.left) + (event.dx / p.offsetWidth * 100)) + "%";
+                t.style.top = (parseFloat(t.style.top) + (event.dy / p.offsetHeight * 100)) + "%";
+            }}
+        }).resizable({
+            onstart: save,
+            edges: { left: true, right: true, bottom: true, top: true },
+            listeners: { move(event) {
+                const t = event.target, p = document.getElementById('master');
+                t.style.width = (event.rect.width / p.offsetWidth * 100) + "%";
+                t.style.height = (event.rect.height / p.offsetHeight * 100) + "%";
+            }}
+        });
+    }
+
+    // Context Menu Logic
+    document.addEventListener('contextmenu', e => {
+        if(!isEdit) return;
+        e.preventDefault();
+        selected = e.target.closest('.widget') || e.target;
+        const m = document.getElementById('ctx');
+        m.style.display = 'block'; m.style.left = e.clientX + 'px'; m.style.top = e.clientY + 'px';
+        
+        let h = `<li onclick="save(); add('txt')">+ New Text/Heading</li><li onclick="save(); add('pic')">+ New Photograph</li>`;
+        if(selected.classList.contains('widget')) {
+            h += `<li onclick="save(); dupe()">📋 Duplicate</li><li onclick="save(); editTxt()">✏️ Change Content (Text/URL)</li>`;
+            if(selected.id === 'w_timer') h += `<li onclick="save(); editDate()">⏰ Set Wedding Date</li><li onclick="startParty()" style="background:var(--gold);color:black">🔥 TRIGGER PARTY NOW</li>`;
+            h += `<li onclick="save(); changeStyle()">🎨 Font & Color</li><li onclick="save(); del()" style="color:#ff4d4d">🗑️ Delete Element</li>`;
+        }
+        m.innerHTML = h;
+    });
+
+    document.addEventListener('click', () => document.getElementById('ctx').style.display='none');
+
+    // Menu Actions
+    window.add = (c) => {
+        const div = document.createElement('div');
+        div.className = `widget ${c}`;
+        div.id = "w_" + Date.now();
+        div.style.top = (window.scrollY / document.getElementById('master').offsetHeight * 100 + 5) + "%";
+        div.style.left = "30%"; div.style.width = "40%"; div.style.height = "100px";
+        div.innerHTML = (c === 'txt') ? "New Wedding Entry" : "";
+        document.getElementById('master').appendChild(div);
+        initInteract();
+    };
+    window.dupe = () => {
+        const cln = selected.cloneNode(true);
+        cln.id = "w_" + Date.now();
+        cln.style.top = (parseFloat(selected.style.top) + 2) + "%";
+        document.getElementById('master').appendChild(cln);
+        initInteract();
+    };
+    window.editTxt = () => {
+        const t = prompt("Enter Content (Text or Image URL):");
+        if(!t) return;
+        if(selected.classList.contains('pic')) selected.style.backgroundImage = `url('${t}')`;
+        else selected.innerHTML = t;
+    };
+    window.editDate = () => {
+        const d = prompt("Enter Target Date (Example: Feb 14, 2026 12:00:00):", weddingDate);
+        if(d) weddingDate = d;
+    };
+    window.changeStyle = () => {
+        const s = prompt("Enter Hex Color (#fff) or Font Name (Great Vibes, Montserrat):");
+        if(!s) return;
+        if(s.startsWith('#')) selected.style.color = s;
+        else selected.style.fontFamily = s;
+    };
+    window.del = () => selected.remove();
+
+    // Timer Engine
+    setInterval(() => {
+        const diff = new Date(weddingDate) - new Date();
+        const el = document.getElementById('w_timer');
+        if(!el) return;
+        if(diff <= 0) { el.innerHTML = "JUST MARRIED! ❤️"; startParty(); return; }
+        const d = Math.floor(diff/86400000), h = Math.floor((diff%86400000)/3600000), m = Math.floor((diff%3600000)/60000), s = Math.floor((diff%60000)/1000);
+        el.innerText = `${d}d ${h}h ${m}m ${s}s`;
+    }, 1000);
+</script>
+</body>
+</html>
